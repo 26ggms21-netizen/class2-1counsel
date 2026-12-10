@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
-<title>2학기 기말 대비 성적 상담</title>
+<title>2학기 성적 상담</title>
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Jua&family=Noto+Sans+KR:wght@400;500;700&display=swap">
 <style>
 /* 공부 계획표와 같은 흙빛 종이·잉크색 체계. 시험 세 개는 파랑(1학기 중간)·황동(1학기 기말)·벽돌(2학기 중간). */
@@ -120,6 +120,8 @@ table.t tfoot td,table.t tfoot th{background:#FBF6EC;font-weight:700}
 details{border:1px dashed #BDAA8D;border-radius:10px;padding:9px 14px;font-size:14px}
 summary{cursor:pointer;font-weight:700}
 
+/* 기말 */
+.finalcard{border:2px solid var(--ink)}
 /* 교사 */
 .stats{display:flex;flex-wrap:wrap;gap:10px}
 .stat{flex:1 1 120px;border-radius:14px;padding:12px 16px;background:var(--line2)}
@@ -146,7 +148,7 @@ table.t.roster th button{background:none;border:0;font:inherit;color:inherit;fon
 </head>
 <body>
 <header class="top"><div class="topin">
-  <div class="brand">2학기 기말 대비 성적 상담 <span class="dday" id="dday"></span></div>
+  <div class="brand">2학기 성적 상담 <span class="dday" id="dday"></span></div>
   <nav id="nav"></nav>
 </div></header>
 <main id="app"></main>
@@ -168,7 +170,7 @@ const SUBN = s => s==='기가'?'기술·가정':s;
 const EXC = {m1:'#4F86C6',f1:'#D08A1E',m2:'#A8352A'};
 const EXSHAPE = {m1:'circle',f1:'square',m2:'diamond'};
 const LIVE = !!SYNC_URL;
-const PLANNER_URL = './';  // 같은 저장소의 공부 계획표
+const PLANNER_URL = 'https://26ggms21-netizen.github.io/Schedule/';  // 공부 계획표
 
 /* ================= 도구 ================= */
 const $ = s=>document.querySelector(s);
@@ -229,7 +231,7 @@ const S = {
 
 /* ================= 그래프 ================= */
 function rankChart(meta,st,W){
-  const ids=meta.order.filter(e=>st.exams[e]);
+  const ids=meta.order.filter(e=>st.exams[e]&&!meta.exams[e].noZ);
   const H=Math.round(Math.min(260,Math.max(200,W*.42))), L=46,R=20,T=30,B=48;
   const nMax=Math.max(...ids.map(e=>meta.exams[e].n));
   const PX=Math.min(60,W*.08), x=i=>L+PX+(W-L-R-2*PX)*(ids.length===1?.5:i/(ids.length-1));
@@ -255,7 +257,7 @@ function shape(kind,cx,cy,c,tip){
   return `<path d="M${cx} ${cy-7}L${cx+7} ${cy}L${cx} ${cy+7}L${cx-7} ${cy}Z" ${a}/>`;
 }
 function zChart(meta,st,W){
-  const subs=meta.subjects, ids=meta.order.filter(e=>st.exams[e]);
+  const subs=meta.subjects, ids=meta.order.filter(e=>st.exams[e]&&!meta.exams[e].noZ);
   const all=[];ids.forEach(e=>Object.values(st.exams[e].subj).forEach(v=>all.push(v.z)));
   const lo=Math.min(-1.5,Math.floor(Math.min(...all)*2)/2), hi=Math.max(1.5,Math.ceil(Math.max(...all)*2)/2);
   const H=Math.round(Math.min(300,Math.max(230,W*.46))), L=40,R=10,T=14,B=34;
@@ -272,11 +274,27 @@ function zChart(meta,st,W){
   });
   return `<svg viewBox="0 0 ${W} ${H}" width="${W}" height="${H}" role="img" aria-label="과목별 z점수 변화 그래프. 표로 보기에서 같은 값을 볼 수 있어요.">${g}</svg>`;
 }
-const LEG = meta=>`<div class="legend">${meta.order.map(e=>`<span><svg width="16" height="16" aria-hidden="true">${shape(EXSHAPE[e],8,8,EXC[e],'').replace(/ data-tip="[^"]*"/,'')}</svg>${meta.exams[e].name}</span>`).join('')}</div>`;
+const LEG = meta=>`<div class="legend">${meta.order.filter(e=>!meta.exams[e].noZ).map(e=>`<span><svg width="16" height="16" aria-hidden="true">${shape(EXSHAPE[e],8,8,EXC[e],'').replace(/ data-tip="[^"]*"/,'')}</svg>${meta.exams[e].name}</span>`).join('')}</div>`;
+function diffChart(meta,st,s,W){
+  const ids=meta.order.filter(e=>st.exams[e]&&st.exams[e].subj[s]&&meta.exams[e].mean[s]!=null);
+  const pts=ids.map((e,i)=>({e,i,raw:st.exams[e].subj[s].raw,d:+(st.exams[e].subj[s].raw-meta.exams[e].mean[s]).toFixed(1),rc:st.exams[e].subj[s].rankCls,m:meta.exams[e].mean[s]}));
+  const H=206,L=44,R=16,T=26,B=60,PX=Math.min(46,W*.1);
+  const mx=Math.max(10,Math.ceil(Math.max(...pts.map(p=>Math.abs(p.d)))/10)*10);
+  const x=i=>L+PX+(W-L-R-2*PX)*(pts.length===1?.5:i/(pts.length-1)), y=v=>T+(H-T-B)*((mx-v)/(2*mx));
+  let g='';
+  [mx,mx/2,0,-mx/2,-mx].forEach(v=>{g+=`<line x1="${L}" x2="${W-R}" y1="${y(v)}" y2="${y(v)}" stroke="${v===0?'#B9A98F':'#EFE6D6'}" ${v===0?'stroke-width="1.5"':''}/><text x="${L-6}" y="${y(v)+4}" text-anchor="end" font-size="11">${v===0?'평균':v>0?'+'+v:v}</text>`});
+  if(pts.length>1) g+=`<polyline fill="none" stroke="${SUBC[s]}" stroke-width="2" points="${pts.map(p=>x(p.i)+','+y(p.d)).join(' ')}"/>`;
+  pts.forEach((p,k)=>{const last=k===pts.length-1,ex=meta.exams[p.e];
+    g+=`<circle cx="${x(p.i)}" cy="${y(p.d)}" r="${last?7:5.5}" fill="${SUBC[s]}" stroke="#FFFDF8" stroke-width="2"/>`;
+    g+=`<text x="${x(p.i)}" y="${y(p.d)+(p.d>=0?-12:20)}" text-anchor="middle" font-size="12" font-weight="700" style="fill:#37291D">${p.d>0?'+':''}${p.d}</text>`;
+    g+=`<text x="${x(p.i)}" y="${H-38}" text-anchor="middle" font-size="12" style="fill:#37291D${last?';font-weight:700':''}">${ex.name}</text><text x="${x(p.i)}" y="${H-22}" text-anchor="middle" font-size="11">${p.raw}점</text><text x="${x(p.i)}" y="${H-7}" text-anchor="middle" font-size="11">반 ${p.rc}등</text>`;
+    g+=`<rect x="${x(p.i)-34}" y="${T-14}" width="68" height="${H-T-B+18}" fill="transparent" data-tip="${esc(`${SUBN(s)} · ${ex.name}\n${p.raw}점 (학년 평균 ${p.m}점)\n학년 평균과 차이 ${p.d>0?'+':''}${p.d}점 · 반 ${p.rc}등`)}"/>`;});
+  return `<svg viewBox="0 0 ${W} ${H}" width="${W}" height="${H}" role="img" aria-label="${SUBN(s)} 학년 평균과의 점수 차이: ${pts.map(p=>meta.exams[p.e].name+' '+p.d+'점').join(', ')}">${g}</svg>`;
+}
 function drawCharts(){
   document.querySelectorAll('[data-chart]').forEach(el=>{
     const W=Math.max(300,Math.round(el.clientWidth));const ctx=el._ctx;if(!ctx)return;
-    el.innerHTML = el.dataset.chart==='rank'?rankChart(ctx.meta,ctx.st,W):zChart(ctx.meta,ctx.st,W);
+    el.innerHTML = el.dataset.chart==='rank'?rankChart(ctx.meta,ctx.st,W):el.dataset.chart==='diff'?diffChart(ctx.meta,ctx.st,el.dataset.subj,W):zChart(ctx.meta,ctx.st,W);
   });
 }
 let rto;addEventListener('resize',()=>{clearTimeout(rto);rto=setTimeout(drawCharts,150)});
@@ -286,10 +304,18 @@ document.addEventListener('pointermove',e=>{if(tip.hidden)return;const w=tip.off
 document.addEventListener('pointerout',e=>{if(e.target.closest('[data-tip]'))tip.hidden=true});
 
 /* ================= 학생 화면(교사 미리보기와 공용) ================= */
+function dcell(x){const w=Math.min(1,Math.abs(x)/40)*50;return `<span class="zbar"><span class="trk"><span class="fill" style="${x>=0?`left:50%;width:${w}%;background:var(--pos)`:`right:50%;width:${w}%;background:var(--neg)`}"></span></span>${x>0?'+':x<0?'−':''}${Math.abs(x).toFixed(1)}점</span>`}
 function zcell(z){const w=Math.min(1,Math.abs(z)/2.5)*50;return `<span class="zbar"><span class="trk"><span class="fill" style="${z>=0?`left:50%;width:${w}%;background:var(--pos)`:`right:50%;width:${w}%;background:var(--neg)`}"></span></span>${fz(z)}</span>`}
 function examTable(meta,st,e){
   const ex=meta.exams[e], d=st.exams[e];
   if(!d) return '<p class="note">이 시험 성적이 없어요.</p>';
+  if(ex.noZ){
+    const rows=ex.subj.map(s=>{const v=d.subj[s];return `<tr><th scope="row"><span class="sdot" style="background:${SUBC[s]}"></span>${SUBN(s)}</th><td><b>${v.raw}</b></td><td>${ex.mean[s]}</td><td>${ex.meanCls[s]}</td><td>${dcell(v.diff)}</td><td>${v.rankCls} / ${ex.nCls}</td></tr>`}).join('');
+    return `<p class="note">${esc(ex.date||'')} 기준 발표된 과목: ${ex.subj.map(SUBN).join(', ')}. 나머지 과목은 결과가 나오면 추가돼요.</p>
+    <div class="tblwrap"><table class="t"><thead><tr><th scope="col">과목</th><th scope="col">원점수</th><th scope="col">학년 평균</th><th scope="col">반 평균</th><th scope="col">학년 평균과 차이</th><th scope="col">반 석차</th></tr></thead>
+    <tbody>${rows}</tbody><tfoot><tr><th scope="row">발표 과목 평균</th><td>${d.avgRaw}</td><td>${ex.avgMean}</td><td>${ex.avgMeanCls}</td><td></td><td>${d.rawRankCls} / ${ex.nCls}</td></tr></tfoot></table></div>
+    <p class="note">학년 전체 성적표가 아직 없어서 기말고사는 z점수와 전교 석차를 계산하지 않았어요. <b>학년 평균과 차이</b>로 학년 안 위치를, <b>반 석차</b>로 우리 반 28명 안 순위를 볼 수 있어요.</p>`;
+  }
   const rows=ex.subj.map(s=>{const v=d.subj[s];return `<tr><th scope="row"><span class="sdot" style="background:${SUBC[s]}"></span>${SUBN(s)}</th><td><b>${v.raw}</b></td><td>${ex.mean[s]}</td><td>${ex.meanCls[s]}</td><td>${zcell(v.z)}</td><td>${v.rank} / ${ex.n}</td><td>${v.rankCls} / ${ex.nCls}</td></tr>`}).join('');
   return `<div class="tblwrap"><table class="t"><thead><tr><th scope="col">과목</th><th scope="col">원점수</th><th scope="col">학년 평균</th><th scope="col">반 평균</th><th scope="col">z점수</th><th scope="col">전교 석차</th><th scope="col">반 석차</th></tr></thead>
   <tbody>${rows}</tbody>
@@ -298,8 +324,25 @@ function examTable(meta,st,e){
   <p class="note">과목 하나 안에서는 원점수 석차와 z점수 석차가 같아요(점수 순서가 그대로이기 때문). 여러 과목을 합친 <b>평균</b>에서는 과목마다 난이도가 달라서 원점수 평균 석차와 z점수 평균 석차가 달라질 수 있어요.</p>`;
 }
 function zTable(meta,st){
-  const ids=meta.order;
+  const ids=meta.order.filter(e=>!meta.exams[e].noZ);
   return `<div class="tblwrap"><table class="t"><thead><tr><th scope="col">과목</th>${ids.map(e=>`<th scope="col">${meta.exams[e].name}</th>`).join('')}</tr></thead><tbody>${meta.subjects.map(s=>`<tr><th scope="row">${SUBN(s)}</th>${ids.map(e=>{const v=st.exams[e]&&st.exams[e].subj[s];return `<td>${v?`${v.raw}점 · z ${fz(v.z)}`:'—'}</td>`}).join('')}</tr>`).join('')}</tbody></table></div>`;
+}
+function finalHTML(v){
+  const {meta,student:st}=v, ex=meta.exams.f2, d=st.exams.f2, F=(st.analysis||{}).final;
+  if(!ex||!d) return '';
+  return `<section class="card finalcard">
+    <div class="no">NEW · 2학기 기말고사 결과 (${esc(ex.date||'')} 기준)</div>
+    <h2>2학기 기말고사, 지금까지 나온 결과</h2>
+    <p class="note">발표된 과목: <b>${ex.subj.map(SUBN).join(', ')}</b>. 나머지 과목은 결과가 나오는 대로 추가돼요.</p>
+    <div class="tiles">${ex.subj.map(s=>{const x=d.subj[s];return `<div class="tile" style="background:#fff;border:1px solid var(--line);border-top:5px solid ${SUBC[s]}"><small>${SUBN(s)}</small><b>${x.raw}<i>점</i></b><span class="sub">학년 평균 ${ex.mean[s]} · 반 평균 ${ex.meanCls[s]}</span><span class="sub">반 ${x.rankCls}등 / ${ex.nCls}명 · 학년 평균과 ${x.diff>0?'+':''}${x.diff}점</span></div>`}).join('')}
+      <div class="tile hero"><small>발표 과목 평균</small><b>${d.avgRaw}<i>점</i></b><span class="sub">반 ${d.rawRankCls}등 / ${ex.nCls}명</span></div></div>
+    ${F?`<p class="headline">${esc(F.headline)}</p>`:''}
+    <h3>학년 평균과 비교한 점수 변화 <span class="note">(가운데 선 = 학년 평균, 위로 갈수록 평균보다 높음)</span></h3>
+    <div class="g2">${ex.subj.map(s=>`<div style="display:grid;gap:4px;min-width:0"><b style="font-size:15px"><span class="sdot" style="background:${SUBC[s]}"></span>${SUBN(s)}</b><div class="chart" data-chart="diff" data-subj="${s}"></div></div>`).join('')}</div>
+    ${F?`<ul class="pts">${F.items.map(it=>`<li class="${it.k}">${esc(it.t)}</li>`).join('')}${F.focusCheck.map(c=>`<li class="${c.k}">${esc(c.t)}</li>`).join('')}</ul>
+    ${F.remaining&&F.remaining.length?`<div class="zread"><h3>아직 결과가 안 나온 집중 과목</h3><ul>${F.remaining.map(r=>`<li><b>${SUBN(r.s)}</b> · ${esc(r.tip)}</li>`).join('')}</ul><p class="note">남은 시험이 있다면 마지막 점검에, 시험이 끝났다면 방학 복습에 써 보자.</p></div>`:''}
+    <p class="note">${esc(F.note)}</p>`:''}
+  </section>`;
 }
 function reportHTML(v,forTeacher){
   const {meta,student:st}=v, A=st.analysis||{};
@@ -317,6 +360,7 @@ function reportHTML(v,forTeacher){
       <div class="tile"><small>원점수 평균</small><b>${m2.avgRaw}<i>점</i></b><span class="sub">전교 ${m2.rawRank}등 · 반 ${m2.rawRankCls}등</span></div>
       <div class="tile"><small>z점수 평균</small><b>${fz(m2.avgZ)}</b><span class="sub">0이면 학년 평균, +면 평균 위</span></div>
     </div>
+    ${st.exams.f2?`<p class="note">위 숫자는 2학기 중간고사 기준이에요. 2학기 기말고사 결과는 아래 <b>기말고사</b> 칸에서 볼 수 있어요.</p>`:''}
   </section>
 
   <section class="card">
@@ -324,6 +368,8 @@ function reportHTML(v,forTeacher){
     <h3>담임 선생님의 한마디</h3>
     ${comment?`<div class="teacher-note"><div class="t">${esc(comment)}</div>${v.commentAt?`<div class="note">${esc(v.commentAt)}</div>`:''}</div>`:`<div class="teacher-note empty">${forTeacher?'아직 작성하지 않았어요. 위 칸에 쓰고 저장하면 학생 화면의 이 자리에 보입니다.':'선생님이 곧 한마디를 남겨 주실 거예요.'}</div>`}
   </section>
+
+  ${finalHTML(v)}
 
   <section class="card">
     <div class="no">MY POSITION · 시험별 위치 변화</div>
@@ -350,7 +396,7 @@ function reportHTML(v,forTeacher){
 
   ${A.headline?`<section class="card">
     <div class="no">ANALYSIS · 기말고사 대비 분석</div>
-    <h2>기말고사까지 이렇게 해 보자 <span class="ai-tag">AI 분석</span></h2>
+    <h2>2학기 중간고사 분석과 기말 전략 <span class="ai-tag">AI 분석</span></h2>
     <p class="headline">${esc(A.headline)}</p>
     <div class="g2">
       <div style="display:grid;gap:8px"><h3>강점과 보완할 점</h3><ul class="pts">${A.sw.map(p=>`<li class="${p.k}">${esc(p.t)}</li>`).join('')}</ul></div>
@@ -379,6 +425,7 @@ function reportHTML(v,forTeacher){
 function attachCharts(v){
   const a=$('#ch-rank'),b=$('#ch-z');
   if(a){a._ctx={meta:v.meta,st:v.student}} if(b){b._ctx={meta:v.meta,st:v.student}}
+  document.querySelectorAll('[data-chart="diff"]').forEach(el=>{el._ctx={meta:v.meta,st:v.student}});
   drawCharts();
 }
 
@@ -430,17 +477,21 @@ function teacherHTML(){
   const list=Object.values(students).filter(s=>s.exams&&s.exams.m2);
   const ch=s=>s.exams.f1?s.exams.f1.zRank-s.exams.m2.zRank:0;
   const up=list.filter(s=>ch(s)>=10).length, down=list.filter(s=>ch(s)<=-10).length, written=list.filter(s=>notes[s.num]&&notes[s.num].comment).length, opened=list.filter(s=>notes[s.num]&&notes[s.num].pinSet).length;
-  const sorters={num:(a,b)=>a.num-b.num,rank:(a,b)=>a.exams.m2.zRank-b.exams.m2.zRank,chg:(a,b)=>ch(b)-ch(a),chgd:(a,b)=>ch(a)-ch(b)};
+  const fx=meta.exams.f2, fsub=fx?fx.subj:[];
+  const fav=s=>s.exams.f2?s.exams.f2.avgRaw:-1;
+  const sorters={num:(a,b)=>a.num-b.num,rank:(a,b)=>a.exams.m2.zRank-b.exams.m2.zRank,chg:(a,b)=>ch(b)-ch(a),chgd:(a,b)=>ch(a)-ch(b),final:(a,b)=>fav(b)-fav(a)};
+  const fcell=(s,sub)=>{const x=s.exams.f2&&s.exams.f2.subj[sub];if(!x)return '—';const it=((s.analysis||{}).final||{items:[]}).items.find(i=>i.s===sub);const dl=it&&it.delta!=null?it.delta:null;return `${x.raw}${dl==null?'':dl>=3?` <span class="chg up">▲</span>`:dl<=-3?` <span class="chg down">▼</span>`:''}`};
   list.sort(sorters[T.sort]||sorters.num);
   const rk=(s,e)=>s.exams[e]?s.exams[e].zRank:'—';
   const sortBtn=(k,l)=>`<button data-sort="${k}" aria-pressed="${T.sort===k}">${l}${T.sort===k?' ▾':''}</button>`;
   return head+`<section class="card">
     <div class="stats"><div class="stat"><b>${list.length}</b>성적 자료</div><div class="stat up"><b>${up}</b>10계단 이상 상승</div><div class="stat down"><b>${down}</b>10계단 이상 하락</div><div class="stat note2"><b>${written}</b>한마디 작성 완료</div><div class="stat"><b>${opened}</b>상담 카드 확인한 학생</div></div>
-    <p class="note">석차는 모두 z점수 평균 전교 석차입니다. 변화는 1학기 기말 → 2학기 중간 비교(+는 상승). 학생 줄을 누르면 성적·분석과 상담 기록 칸이 열립니다.</p>
+    <p class="note">석차는 모두 z점수 평균 전교 석차입니다. 변화는 1학기 기말 → 2학기 중간 비교(+는 상승). ${fx?`기말 열은 원점수이고, ▲▼는 이전 시험보다 학년 평균과의 차이가 3점 이상 좋아지거나 나빠졌다는 뜻입니다(${esc(fx.date||'')} 기준 ${fsub.map(SUBN).join('·')} 발표). `:''}학생 줄을 누르면 성적·분석과 상담 기록 칸이 열립니다.</p>
+    ${fx?`<div class="msg ok">기말 발표 과목 반 평균: ${fsub.map(sub=>`${SUBN(sub)} ${fx.meanCls[sub]}점(학년 ${fx.mean[sub]}점)`).join(' · ')}</div>`:''}
     <div class="tblwrap"><table class="t roster"><thead><tr>
-      <th scope="col">${sortBtn('num','번호')}</th><th scope="col">이름</th><th scope="col">1학기 중간</th><th scope="col">1학기 기말</th><th scope="col">${sortBtn('rank','2학기 중간')}</th><th scope="col">반</th><th scope="col">${sortBtn('chg','변화')}</th><th scope="col">원점수 평균</th><th scope="col">유형</th><th scope="col">기말 집중 과목</th><th scope="col">한마디</th></tr></thead>
-      <tbody>${list.map(s=>{const c=ch(s),A=s.analysis||{};return `<tr data-stu="${s.num}" tabindex="0"><td>${s.num}</td><td class="nm">${esc(s.name)}</td><td>${rk(s,'m1')}</td><td>${rk(s,'f1')}</td><td><b>${rk(s,'m2')}</b></td><td>${s.exams.m2.zRankCls}</td><td>${c>0?`<span class="chg up">▲${c}</span>`:c<0?`<span class="chg down">▼${-c}</span>`:'–'}</td><td>${s.exams.m2.avgRaw}</td><td><div class="tags">${(A.types||[]).filter(t=>t!=='중위권').map(t=>`<span class="tag ${t}">${t}</span>`).join('')}</div></td><td>${(A.focus||[]).map(f=>f.s).join(' · ')}</td><td>${notes[s.num]&&notes[s.num].comment?'✓':'<span class="note">—</span>'}</td></tr>`}).join('')}</tbody></table></div>
-    <div class="btns"><span class="note">정렬:</span>${['num:번호순','rank:현재 석차순','chg:많이 오른 순','chgd:많이 내린 순'].map(x=>{const [k,l]=x.split(':');return `<button class="btn ${T.sort===k?'steel':'alt'} sm" data-sort="${k}">${l}</button>`}).join('')}</div>
+      <th scope="col">${sortBtn('num','번호')}</th><th scope="col">이름</th><th scope="col">1학기 중간</th><th scope="col">1학기 기말</th><th scope="col">${sortBtn('rank','2학기 중간')}</th><th scope="col">반</th><th scope="col">${sortBtn('chg','변화')}</th><th scope="col">원점수 평균</th>${fsub.map(sub=>`<th scope="col">기말 ${SUBN(sub)}</th>`).join('')}<th scope="col">유형</th><th scope="col">기말 집중 과목</th><th scope="col">한마디</th></tr></thead>
+      <tbody>${list.map(s=>{const c=ch(s),A=s.analysis||{};return `<tr data-stu="${s.num}" tabindex="0"><td>${s.num}</td><td class="nm">${esc(s.name)}</td><td>${rk(s,'m1')}</td><td>${rk(s,'f1')}</td><td><b>${rk(s,'m2')}</b></td><td>${s.exams.m2.zRankCls}</td><td>${c>0?`<span class="chg up">▲${c}</span>`:c<0?`<span class="chg down">▼${-c}</span>`:'–'}</td><td>${s.exams.m2.avgRaw}</td>${fsub.map(sub=>`<td>${fcell(s,sub)}</td>`).join('')}<td><div class="tags">${(A.types||[]).filter(t=>t!=='중위권').map(t=>`<span class="tag ${t}">${t}</span>`).join('')}</div></td><td>${(A.focus||[]).map(f=>f.s).join(' · ')}</td><td>${notes[s.num]&&notes[s.num].comment?'✓':'<span class="note">—</span>'}</td></tr>`}).join('')}</tbody></table></div>
+    <div class="btns"><span class="note">정렬:</span>${['num:번호순','rank:2학기 중간 석차순','chg:많이 오른 순','chgd:많이 내린 순'].concat(fx?['final:기말 발표 과목 평균순']:[]).map(x=>{const [k,l]=x.split(':');return `<button class="btn ${T.sort===k?'steel':'alt'} sm" data-sort="${k}">${l}</button>`}).join('')}</div>
   </section>`;
 }
 function teacherDetailHTML(){
@@ -491,7 +542,7 @@ async function saveNote(){
 /* ================= 렌더 ================= */
 function render(){
   const t=new Date(),dd=Math.ceil((EXAM_DAY-new Date(t.getFullYear(),t.getMonth(),t.getDate()))/864e5);
-  $('#dday').textContent=dd>0?`D-${dd}`:dd===0?'D-day':'시험 끝';
+  $('#dday').textContent=dd>0?`D-${dd}`:dd===0?'D-day':'기말 결과';
   $('#nav').innerHTML=[['student','학생'],['teacher','선생님']].map(([r,l])=>`<button data-route="${r}" ${S.route===r?'aria-current="page"':''}>${l}</button>`).join('')+`<a href="${PLANNER_URL}">공부 계획표</a>`;
   let h,v=null;
   if(S.route==='student'){ if(S.me&&S.view){h=reportHTML(S.view,false);v=S.view} else h=loginHTML(); }
